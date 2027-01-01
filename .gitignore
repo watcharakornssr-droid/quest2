@@ -1,0 +1,25 @@
+# Godot 4: แคชที่สร้างใหม่ได้เอง (ไฟล์ *.import และ *.uid ต้องเก็บไว้)
+.godot/
+.import/
+/android/
+*.translation
+*.tmp
+
+# ไฟล์เกมที่ export แล้ว + กุญแจเซ็นแอป
+/build/
+/export/
+export_credentials.cfg
+*.keystore
+
+# Python (tools/)
+__pycache__/
+*.pyc
+.venv/
+
+# ความลับและไฟล์ระบบ
+.env
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
