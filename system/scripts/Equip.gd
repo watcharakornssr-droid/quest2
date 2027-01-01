@@ -4,6 +4,9 @@ extends RefCounted
 
 const GOLD := Color("ffd54f")
 const DIM := Color("5a6b80")
+const ARMOR_RECIPE := 7    # ลำดับ "เกราะนาโน" ใน Game.RECIPES
+## ปุ่มอุปกรณ์เสริม: [ชนิด, ชื่อสั้น, ปุ่มลัด]
+const ACCESSORIES := [["armor", "เกราะ", "V"], ["med", "ยา", "X"], ["emp", "EMP", "Z"], ["gren", "ระเบิด", "G"], ["light", "ไฟฉาย", "F"]]
 
 ## รายการช่อง: [ไอคอน, หมวด, ชื่อ/จำนวน, มีอยู่ไหม, สี]
 static func slots(level) -> Array:
@@ -37,7 +40,7 @@ static func fill(vb: VBoxContainer, level) -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	right.add_child(grid)
 	for s in slots(level):
-		grid.add_child(_slot(s))
+		grid.add_child(_slot(s, level))
 	right.add_child(UI.label("แตะเพื่อเปลี่ยนอาวุธในมือ", 15, UI.CYAN))
 	var ws := HBoxContainer.new()
 	ws.add_theme_constant_override("separation", 6)
@@ -60,7 +63,7 @@ static func fill(vb: VBoxContainer, level) -> void:
 		b.add_child(ic)
 		ws.add_child(b)
 
-static func _slot(s: Array) -> PanelContainer:
+static func _slot(s: Array, level) -> PanelContainer:
 	var on: bool = s[3]
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -75,6 +78,30 @@ static func _slot(s: Array) -> PanelContainer:
 	hb.add_child(tv)
 	tv.add_child(UI.label(s[1], 13, Color("8fb4d8")))
 	tv.add_child(UI.label(s[2], 16, Color.WHITE if on else Color("7f8c9c")))
+	var kind: String = s[0]
+	for a in ACCESSORIES:
+		if a[0] != kind:
+			continue
+		var txt := "ใช้"
+		var can := on
+		if kind == "light":
+			txt = "ปิด" if on else "เปิด"
+			can = true
+		elif kind == "armor":
+			txt = "สวม"
+			can = Game.armor < 100.0 and Game.can_craft(ARMOR_RECIPE)
+		elif kind == "med":
+			can = on and Game.hp < 100.0
+		var b := UI.button(txt, func():
+			level.close_dialog()
+			level.use_accessory(kind)
+			# EMP กับระเบิดต้องเห็นผลในฉาก ส่วนอย่างอื่นเปิดหน้านี้ต่อ
+			if kind != "emp" and kind != "gren":
+				level.open_equipment(), 15)
+		b.custom_minimum_size = Vector2(56, 40)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = not can
+		hb.add_child(b)
 	return pc
 
 static func icon(s: Array, sz: float) -> Control:
@@ -180,6 +207,56 @@ class Strip extends PanelContainer:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_child(l)
 			row.add_child(v)
+
+## แถวปุ่มใช้อุปกรณ์เสริมบน HUD (แตะได้บนมือถือ ใช้ปุ่มลัดบนคอม)
+class Belt extends HBoxContainer:
+	var level
+	var last := ""
+
+	func build(lv) -> void:
+		level = lv
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_theme_constant_override("separation", 6)
+		for a in Equip.ACCESSORIES:
+			var b := UI.button("", func(): level.use_accessory(a[0]), 11)
+			b.custom_minimum_size = Vector2(60, 64)
+			add_child(b)
+			var vb := VBoxContainer.new()
+			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			vb.add_theme_constant_override("separation", 0)
+			vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			b.add_child(vb)
+			var ic := SlotIcon.new()
+			ic.kind = a[0]
+			ic.custom_minimum_size = Vector2(32, 32)
+			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_child(ic)
+			var l := UI.label("", 12)
+			l.autowrap_mode = TextServer.AUTOWRAP_OFF
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			vb.add_child(l)
+
+	func refresh() -> void:
+		var by := {}
+		for s in Equip.slots(level):
+			by[s[0]] = s
+		var vals := {"armor": ceili(Game.armor), "med": Game.med, "emp": Game.emp, "gren": Game.gren, "light": "เปิด" if level.flash_on else "ปิด"}
+		var k := str(vals)
+		if k == last:
+			return
+		last = k
+		for i in Equip.ACCESSORIES.size():
+			var a: Array = Equip.ACCESSORIES[i]
+			var s: Array = by[a[0]]
+			var vb: Node = get_child(i).get_child(0)
+			var ic: SlotIcon = vb.get_child(0)
+			ic.col = s[4] if s[3] else Equip.DIM
+			ic.queue_redraw()
+			var l: Label = vb.get_child(1)
+			l.text = ("" if Game.is_touch else a[2] + " · ") + (a[1] + " " if Game.is_touch and a[0] != "light" else "") + str(vals[a[0]])
+			l.modulate.a = 1.0 if s[3] else 0.6
 
 class SlotIcon extends Control:
 	var kind := ""

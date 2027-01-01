@@ -19,6 +19,7 @@ var hot_btns: Array = []
 var minimap: MiniMap
 var touch: TouchPad
 var skill_lbl: Label
+var belt: Equip.Belt       # ปุ่มใช้อุปกรณ์เสริม
 var strip: Equip.Strip     # แถบย่ออุปกรณ์ที่สวมใส่
 var skill_bar: ProgressBar
 var flash_rect: ColorRect
@@ -65,6 +66,9 @@ func build(lv) -> void:
 	strip = Equip.Strip.new()
 	strip.build(lv)
 	tl.add_child(strip)
+	belt = Equip.Belt.new()
+	belt.build(lv)
+	tl.add_child(belt)
 	# มุมขวาบน: แผนที่ย่อ + เควส
 	minimap = MiniMap.new()
 	minimap.level = lv
@@ -153,7 +157,7 @@ func build(lv) -> void:
 	sv.add_child(skill_bar)
 	_build_cutscene()
 	if not Game.is_touch:
-		var tip := UI.label("WASD เดิน · Shift วิ่ง · Space กระโดด · E โต้ตอบ · คลิกซ้าย โจมตี · R สกิล · Q EMP/ยา · G ระเบิด · F ไฟฉาย · 1-6 อาวุธ · 7 กุญแจ · Tab ของ · C อุปกรณ์ · M แผนที่ · ล้อเมาส์ ซูม · Esc พัก · คลิกจอเพื่อหมุนกล้อง", 12, Color(1, 1, 1, 0.6))
+		var tip := UI.label("WASD เดิน · Shift วิ่ง · Space กระโดด · E โต้ตอบ · คลิกซ้าย โจมตี · R สกิล · Q EMP/ยา · G ระเบิด · F ไฟฉาย · 1-6 อาวุธ · 7 กุญแจ · Tab ของ · C อุปกรณ์ · Z EMP · X ยา · V เกราะ · M แผนที่ · ล้อเมาส์ ซูม · Esc พัก · คลิกจอเพื่อหมุนกล้อง", 12, Color(1, 1, 1, 0.6))
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		UI.place(tip, (0.1), (1.0), (0.9), (1.0), 0.0, (-90), 0.0, (-70))
 		root.add_child(tip)
@@ -244,6 +248,7 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	hp_bar.value = Game.hp
 	strip.refresh()
+	belt.refresh()
 	if level.skills != null and skill_lbl != null:
 		var si: Dictionary = level.skills.info()
 		var key := "" if Game.is_touch else "[R] "

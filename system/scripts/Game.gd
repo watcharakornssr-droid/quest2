@@ -85,7 +85,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
 		"jump": KEY_SPACE, "sprint": KEY_SHIFT, "interact": KEY_E, "use_item": KEY_Q,
-		"grenade": KEY_G, "flashlight": KEY_F, "skill": KEY_R, "map": KEY_M, "inventory": KEY_TAB, "equipment": KEY_C,
+		"grenade": KEY_G, "flashlight": KEY_F, "skill": KEY_R, "map": KEY_M, "inventory": KEY_TAB, "equipment": KEY_C, "use_emp": KEY_Z, "use_med": KEY_X, "use_armor": KEY_V,
 		"pause": KEY_ESCAPE, "admin_refill": KEY_H,
 		"weapon_1": KEY_1, "weapon_2": KEY_2, "weapon_3": KEY_3, "weapon_4": KEY_4, "weapon_5": KEY_5, "weapon_6": KEY_6, "take_key": KEY_7,
 	}

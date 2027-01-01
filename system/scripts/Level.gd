@@ -46,6 +46,7 @@ var r_nz := 0
 var npcs: Array = []
 var pickups: Array = []
 var robots: Array = []
+var respawns: Array = []    # หุ่นยนต์ที่ตายแล้วและรอเกิดใหม่: [ชนิด, เวลาที่เหลือ]
 var door: Node3D
 var door_body: StaticBody3D
 var door_open := false
@@ -87,20 +88,25 @@ func _ready() -> void:
 	_build_env()
 	_load_sfx()
 	if city < 3:
-		reserve = (Game.quests["pools"][city] as Array).duplicate()
+		# ทุกรอบมีคำถามเติมโค้ดชุดเดิม 3 ข้อ + คำถามความรู้ 3 ข้อ
+		var code: Array = (Game.quests["pools"][city] as Array).filter(func(q): return q.has("c"))
+		var know: Array = (Game.quests["pools"][city] as Array).filter(func(q): return not q.has("c"))
+		code.shuffle()
+		know.shuffle()
+		quests = code.slice(0, 3) + know.slice(0, 3)
+		quests.shuffle()
+		reserve = code.slice(3) + know.slice(3)
 		reserve.shuffle()
-		quests = reserve.slice(0, 6)
-		reserve = reserve.slice(6)
 	else:
-		# ด่านบอส: คำถามบอส 1 ข้อ + คำถามคละจากทั้ง 3 ด่าน
+		# ด่านบอส: คำถามบอสชุดเดิม 2 ข้อ + คำถามคละจากทั้ง 3 ด่าน 1 ข้อ
 		var boss_q: Array = (Game.quests["king"] as Array).duplicate()
 		boss_q.shuffle()
-		reserve = boss_q.slice(1)
+		reserve = []
 		for p in Game.quests["pools"]:
 			reserve.append_array(p)
 		reserve.shuffle()
-		quests = [reserve[0], reserve[1], boss_q[0]]
-		reserve = reserve.slice(2)
+		quests = [reserve.pop_front(), boss_q[0], boss_q[1]]
+		reserve.insert(randi() % reserve.size(), boss_q[2])
 	_build_building()
 	_flood()
 	if city < 3:
@@ -999,6 +1005,26 @@ func _add_robot(kind: int, p: Vector2) -> void:
 	r.setup(self, kind, p)
 	robots.append(r)
 
+const RESPAWN_T := [12.0, 15.0, 18.0, 45.0]   # วินาที ตามชนิดหุ่นยนต์ (AI King ไม่เกิดใหม่)
+const MAX_PICKUPS := 90
+
+## ตาย 1 ตัว เกิดใหม่ 1 ตัว (จำนวนในด่านไม่เกินตอนเริ่ม) ห่างจากผู้เล่นอย่างน้อย 26 ม.
+func _update_respawns(delta: float) -> void:
+	if ui_open or cutscene or finished:
+		return
+	for i in range(respawns.size() - 1, -1, -1):
+		var e: Array = respawns[i]
+		e[1] -= delta
+		if e[1] > 0.0:
+			continue
+		var pp := Vector2(player.global_position.x, player.global_position.z)
+		var p := free_spot(3.0 if e[0] == 3 else 2.0, [pp], 26.0)
+		if p.distance_to(pp) < 20.0:
+			e[1] = 2.0   # หาที่ว่างไกลพอไม่ได้ รอแล้วลองใหม่
+			continue
+		respawns.remove_at(i)
+		_add_robot(e[0], p)
+
 func _spawn_robots() -> void:
 	var avoid: Array = [Vector2(spawn_pos.x, spawn_pos.z)]
 	if city < 3:
@@ -1037,6 +1063,7 @@ func _process(delta: float) -> void:
 		return
 	tick += delta
 	atk_cd -= delta
+	_update_respawns(delta)
 	var pp := player.global_position
 	# ไฟฉาย
 	player.flash.light_energy = 3.4 if flash_on else 0.0
@@ -1224,6 +1251,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		interact()
 	elif event.is_action_pressed("use_item"):
 		use_item()
+	elif event.is_action_pressed("use_emp"):
+		use_accessory("emp")
+	elif event.is_action_pressed("use_med"):
+		use_accessory("med")
+	elif event.is_action_pressed("use_armor"):
+		use_accessory("armor")
 	elif event.is_action_pressed("take_key"):
 		take_key()
 	elif event.is_action_pressed("grenade"):
@@ -1397,18 +1430,60 @@ func use_item() -> void:
 			near = true
 			break
 	if Game.emp > 0 and near:
-		Game.emp -= 1
-		for r in robots:
-			if is_instance_valid(r) and r.global_position.distance_to(pp) < 16.0:
-				r.stun_for(3.0 if r.kind > 2 else 6.0)
-		_explosion(pp + Vector3(0, 1, 0), Color("40c4ff"), 16.0)
-		hud.toast("EMP! หุ่นยนต์รอบตัวหยุดทำงานชั่วคราว")
+		use_emp()
 	elif Game.med > 0 and Game.hp < 100.0:
+		use_med()
+	else:
+		hud.toast("ไม่มีไอเทมที่ใช้ได้ตอนนี้")
+
+func use_emp() -> void:
+	if Game.emp < 1:
+		hud.toast("ไม่มีระเบิด EMP — สร้างได้ในหน้าของ")
+		return
+	var pp := player.global_position
+	Game.emp -= 1
+	for r in robots:
+		if is_instance_valid(r) and r.global_position.distance_to(pp) < 16.0:
+			r.stun_for(3.0 if r.kind > 2 else 6.0)
+	_explosion(pp + Vector3(0, 1, 0), Color("40c4ff"), 16.0)
+	hud.toast("EMP! หุ่นยนต์รอบตัวหยุดทำงานชั่วคราว")
+
+func use_med() -> void:
+	if Game.med < 1:
+		hud.toast("ไม่มีชุดปฐมพยาบาล — ทำเควสเพื่อรับเพิ่ม")
+	elif Game.hp >= 100.0:
+		hud.toast("HP เต็มอยู่แล้ว")
+	else:
 		Game.med -= 1
 		Game.hp = minf(100.0, Game.hp + 40.0)
 		hud.toast("ฟื้นฟู HP +40")
+
+## สร้างเกราะนาโนจากวัสดุแล้วสวมทันที
+func wear_armor() -> void:
+	if Game.armor >= 100.0:
+		hud.toast("เกราะเต็มอยู่แล้ว")
+	elif not Game.can_craft(Equip.ARMOR_RECIPE):
+		hud.toast("วัสดุไม่พอ — เกราะใช้ วงจร 1 · โลหะผสม 2 · น้ำยาหล่อเย็น 2")
 	else:
-		hud.toast("ไม่มีไอเทมที่ใช้ได้ตอนนี้")
+		Game.craft(Equip.ARMOR_RECIPE)
+		hud.toast("สวมเกราะนาโน +60")
+
+## ปุ่มอุปกรณ์เสริม (บน HUD และในหน้าอุปกรณ์)
+func use_accessory(kind: String) -> void:
+	if ui_open or cutscene or finished:
+		return
+	match kind:
+		"emp":
+			use_emp()
+		"med":
+			use_med()
+		"gren":
+			use_grenade()
+		"light":
+			toggle_flash()
+		"armor":
+			wear_armor()
+	hud.refresh()
 
 func hurt_player(d: float) -> void:
 	if finished:
@@ -1439,7 +1514,12 @@ func on_robot_died(r: Robot) -> void:
 	var p := r.global_position
 	_debris(p, r.sc)
 	Game.xp += 100 if r.kind > 2 else 20
-	if r.kind > 2:
+	if r.kind < 4:
+		respawns.append([r.kind, RESPAWN_T[r.kind]])
+	# ของบนพื้นเยอะแล้วไม่ดรอปเพิ่ม (หุ่นเกิดใหม่เรื่อย ๆ เกมจะช้า)
+	if pickups.size() >= MAX_PICKUPS:
+		pass
+	elif r.kind > 2:
 		var types := [4, 3, 5, 6, 8]
 		for i in types.size():
 			add_pickup(p.x + (i - 2) * 1.4, p.z + (i % 2) * 1.2, types[i], p.y)
